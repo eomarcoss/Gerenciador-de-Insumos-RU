@@ -1,54 +1,124 @@
--- Execute primeiro. As relações restringem a exclusão de registros vinculados.
+-- Execute em um banco novo para criar as tabelas do Gerenciador RU.
 CREATE DATABASE IF NOT EXISTS gerenciador_ru
   CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 
 USE gerenciador_ru;
 
-CREATE TABLE IF NOT EXISTS insumo (
-  id_insumo INT PRIMARY KEY AUTO_INCREMENT,
-  nome VARCHAR(120) NOT NULL,
-  descricao VARCHAR(500),
-  unidade_medida ENUM('kg', 'g', 'L', 'mL', 'un') NOT NULL
-) ENGINE = InnoDB;
+CREATE TABLE uf (
+  idUf INTEGER AUTO_INCREMENT,
+  sigla CHAR(2) NOT NULL,
+  nome VARCHAR(40) NOT NULL,
+  CONSTRAINT pkUf
+    PRIMARY KEY (idUf),
+  CONSTRAINT ukUfSigla
+    UNIQUE (sigla),
+  CONSTRAINT ckUfSudeste
+    CHECK (sigla IN ('ES', 'MG', 'RJ', 'SP'))
+);
 
-CREATE TABLE IF NOT EXISTS fornecedor (
-  id_fornecedor INT PRIMARY KEY AUTO_INCREMENT,
+CREATE TABLE municipio (
+  idMunicipio INTEGER AUTO_INCREMENT,
+  idUf INTEGER NOT NULL,
+  nome VARCHAR(120) NOT NULL,
+  CONSTRAINT pkMunicipio
+    PRIMARY KEY (idMunicipio),
+  CONSTRAINT fkMunicipioUf
+    FOREIGN KEY (idUf)
+      REFERENCES uf (idUf)
+      ON DELETE RESTRICT,
+  CONSTRAINT ukMunicipioUfNome
+    UNIQUE (idUf, nome)
+);
+
+CREATE TABLE endereco (
+  idEndereco INTEGER AUTO_INCREMENT,
+  idMunicipio INTEGER NOT NULL,
+  logradouro VARCHAR(160) NOT NULL,
+  numero VARCHAR(20) NOT NULL,
+  CONSTRAINT pkEndereco
+    PRIMARY KEY (idEndereco),
+  CONSTRAINT fkEnderecoMunicipio
+    FOREIGN KEY (idMunicipio)
+      REFERENCES municipio (idMunicipio)
+      ON DELETE RESTRICT,
+  CONSTRAINT ckEnderecoCampos
+    CHECK (TRIM(logradouro) <> '' AND TRIM(numero) <> '')
+);
+
+CREATE TABLE fornecedor (
+  idFornecedor INTEGER AUTO_INCREMENT,
   nome VARCHAR(120) NOT NULL,
   email VARCHAR(254),
-  telefone VARCHAR(30)
-) ENGINE = InnoDB;
+  telefone VARCHAR(30) NOT NULL,
+  idEndereco INTEGER NOT NULL,
+  CONSTRAINT pkFornecedor
+    PRIMARY KEY (idFornecedor),
+  CONSTRAINT fkFornecedorEndereco
+    FOREIGN KEY (idEndereco)
+      REFERENCES endereco (idEndereco)
+      ON DELETE RESTRICT,
+  CONSTRAINT ukFornecedorEndereco
+    UNIQUE (idEndereco),
+  CONSTRAINT ckFornecedorTelefone
+    CHECK (TRIM(telefone) <> '')
+);
 
-CREATE TABLE IF NOT EXISTS compra (
-  id_compra INT PRIMARY KEY AUTO_INCREMENT,
-  id_fornecedor INT NOT NULL,
-  data_compra DATE NOT NULL,
-  CONSTRAINT fk_compra_fornecedor
-    FOREIGN KEY (id_fornecedor) REFERENCES fornecedor (id_fornecedor)
-    ON DELETE RESTRICT
-) ENGINE = InnoDB;
+CREATE TABLE insumo (
+  idInsumo INTEGER AUTO_INCREMENT,
+  nome VARCHAR(120) NOT NULL,
+  descricao VARCHAR(500),
+  unidadeMedida ENUM('kg', 'g', 'L', 'mL', 'un') NOT NULL,
+  CONSTRAINT pkInsumo
+    PRIMARY KEY (idInsumo)
+);
 
-CREATE TABLE IF NOT EXISTS item_compra (
-  id_item_compra INT PRIMARY KEY AUTO_INCREMENT,
-  id_compra INT NOT NULL,
-  id_insumo INT NOT NULL,
+CREATE TABLE compra (
+  idCompra INTEGER AUTO_INCREMENT,
+  idFornecedor INTEGER NOT NULL,
+  dataCompra DATE NOT NULL,
+  CONSTRAINT pkCompra
+    PRIMARY KEY (idCompra),
+  CONSTRAINT fkCompraFornecedor
+    FOREIGN KEY (idFornecedor)
+      REFERENCES fornecedor (idFornecedor)
+      ON DELETE RESTRICT
+);
+
+CREATE TABLE itemCompra (
+  idItemCompra INTEGER AUTO_INCREMENT,
+  idCompra INTEGER NOT NULL,
+  idInsumo INTEGER NOT NULL,
   quantidade DECIMAL(12, 3) NOT NULL,
-  preco_unitario DECIMAL(12, 2) NOT NULL,
-  CONSTRAINT ck_item_compra_quantidade CHECK (quantidade > 0),
-  CONSTRAINT ck_item_compra_preco CHECK (preco_unitario >= 0),
-  CONSTRAINT fk_item_compra_compra
-    FOREIGN KEY (id_compra) REFERENCES compra (id_compra) ON DELETE RESTRICT,
-  CONSTRAINT fk_item_compra_insumo
-    FOREIGN KEY (id_insumo) REFERENCES insumo (id_insumo) ON DELETE RESTRICT
-) ENGINE = InnoDB;
+  precoUnitario DECIMAL(12, 2) NOT NULL,
+  CONSTRAINT pkItemCompra
+    PRIMARY KEY (idItemCompra),
+  CONSTRAINT fkItemCompraCompra
+    FOREIGN KEY (idCompra)
+      REFERENCES compra (idCompra)
+      ON DELETE RESTRICT,
+  CONSTRAINT fkItemCompraInsumo
+    FOREIGN KEY (idInsumo)
+      REFERENCES insumo (idInsumo)
+      ON DELETE RESTRICT,
+  CONSTRAINT ckItemCompraQuantidade
+    CHECK (quantidade > 0),
+  CONSTRAINT ckItemCompraPrecoUnitario
+    CHECK (precoUnitario >= 0)
+);
 
-CREATE TABLE IF NOT EXISTS movimentacao_estoque (
-  id_movimentacao INT PRIMARY KEY AUTO_INCREMENT,
-  id_insumo INT NOT NULL,
+CREATE TABLE movimentacaoEstoque (
+  idMovimentacao INTEGER AUTO_INCREMENT,
+  idInsumo INTEGER NOT NULL,
   tipo ENUM('ENTRADA', 'SAIDA') NOT NULL,
   quantidade DECIMAL(12, 3) NOT NULL,
-  data_movimentacao DATETIME(3) NOT NULL COMMENT 'Data e hora em UTC',
+  dataMovimentacao DATETIME(3) NOT NULL COMMENT 'Data e hora em UTC',
   observacao VARCHAR(500),
-  CONSTRAINT ck_movimentacao_quantidade CHECK (quantidade > 0),
-  CONSTRAINT fk_movimentacao_insumo
-    FOREIGN KEY (id_insumo) REFERENCES insumo (id_insumo) ON DELETE RESTRICT
-) ENGINE = InnoDB;
+  CONSTRAINT pkMovimentacaoEstoque
+    PRIMARY KEY (idMovimentacao),
+  CONSTRAINT fkMovimentacaoEstoqueInsumo
+    FOREIGN KEY (idInsumo)
+      REFERENCES insumo (idInsumo)
+      ON DELETE RESTRICT,
+  CONSTRAINT ckMovimentacaoEstoqueQuantidade
+    CHECK (quantidade > 0)
+);

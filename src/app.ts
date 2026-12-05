@@ -43,7 +43,7 @@ export function criarApp(repositorios: Repositorios) {
 
   app.use('/insumos', criarRotasInsumos(repositorios.insumos));
   app.use('/fornecedores', criarRotasFornecedores(repositorios.fornecedores));
-  app.use('/movimentacoes', criarRotasEstoque(repositorios.estoque));
+  app.use('/movimentacoes', criarRotasEstoque(repositorios.estoque, repositorios.insumos));
 
   app.use((_requisicao, resposta) => {
     resposta.status(404).render('error', {

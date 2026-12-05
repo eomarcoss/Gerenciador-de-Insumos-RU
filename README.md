@@ -21,23 +21,23 @@ Os dados gravados no MySQL permanecem após atualizar o navegador ou reiniciar o
 
 | Aba | Operações |
 | --- | --- |
-| Insumos | Cadastrar, pesquisar por nome ou descrição, editar e excluir com confirmação |
-| Fornecedores | Cadastrar, pesquisar por nome, e-mail ou telefone, editar e excluir com confirmação |
-| Movimentações de estoque | Registrar entradas e saídas, consultar histórico e saldo de cada insumo |
+| Insumos | Consultar a quantidade disponível em uma lista alfabética, cadastrar, pesquisar por nome ou descrição, editar e excluir com confirmação |
+| Fornecedores | Cadastrar contatos e endereços, pesquisar por nome, e-mail ou telefone, filtrar por UF, editar e excluir com confirmação |
+| Movimentações de estoque | Registrar entradas e saídas e filtrar o histórico, ordenado do mais recente ao mais antigo |
 
-Os fornecedores têm nome obrigatório e e-mail e telefone opcionais. Esses campos são provisórios até o alinhamento com o modelo relacional do grupo.
+Nome, telefone e endereço são obrigatórios para fornecedores. Cada fornecedor tem um endereço próprio com logradouro, número e município. A UF vem do município. O e-mail é opcional. Ao selecionar um estado do Sudeste, o formulário carrega seus municípios. A listagem combina o filtro por UF com a busca por contato.
 
-As compras e os itens de compra ficam nos dados de demonstração para representar os relacionamentos. Os recebimentos cadastrados pela interface geram entradas no estoque. A tela registra automaticamente a data e a hora, exibidas no horário de São Paulo.
+As tabelas de compras e de itens de compra representam o fornecedor e os produtos de cada compra. Os recebimentos cadastrados pela interface geram entradas no estoque. A tela registra automaticamente a data e a hora, exibidas no horário de São Paulo.
 
 ## Conferência manual sugerida
 
-1. Cadastre um insumo e confira que ele aparece com saldo zero na aba de movimentações.
-2. Registre uma entrada de 10 kg e uma saída de 3 kg. O saldo deve ficar em 7 kg.
+1. Cadastre um insumo e confira que ele aparece com saldo zero na aba Insumos.
+2. Registre uma entrada de 10 kg e uma saída de 3 kg. Confira os filtros e a ordem do histórico. O saldo em Insumos deve ficar em 7 kg.
 3. Tente retirar 8 kg. O sistema deve manter os 7 kg e mostrar uma mensagem de estoque insuficiente.
 4. Tente excluir o insumo movimentado. A exclusão deve ser bloqueada mesmo quando seu saldo chegar a zero.
 5. Cadastre outro insumo, edite e exclua antes de criar vínculos.
-6. Cadastre um fornecedor, edite seus contatos e exclua.
-7. Com os dados de demonstração carregados, tente excluir `Fornecedor de demonstração 001`. Ele possui compras vinculadas e a exclusão deve ser bloqueada.
+6. Cadastre um fornecedor com UF, município, logradouro e número. Confira o filtro por UF, edite o cadastro e exclua.
+7. Quando houver compras cadastradas, tente excluir um fornecedor vinculado a uma compra. A exclusão deve ser bloqueada.
 8. Pesquise por nomes com e sem acentos e reinicie o servidor Node para conferir a permanência dos dados.
 
 ## Organização do código
@@ -58,7 +58,7 @@ src/
     mysql-repository.ts   Adaptador para a tabela de insumos no MySQL
   fornecedores/           Mesma organização do módulo de insumos
   estoque/
-    movimentacao.ts       Tipos das movimentações e dos saldos
+    movimentacao.ts       Tipos das movimentações
     routes.ts             Listagem e formulário de movimentação
     service.ts            Valida os dados do formulário
     mysql-repository.ts   Adaptador MySQL com transações de estoque
@@ -120,7 +120,7 @@ Para executar a versão compilada, use `npm start` depois de `npm run build`. Ao
 ## Executar com MySQL
 
 1. Abra a conexão local no MySQL Workbench com uma conta administradora.
-2. Execute [`sql/01-criar-banco.sql`](sql/01-criar-banco.sql) para criar o schema `gerenciador_ru` e as tabelas. Se quiser carregar os exemplos em uma instalação nova, execute [`sql/02-dados-demonstracao.sql`](sql/02-dados-demonstracao.sql) uma vez. O resultado esperado com os exemplos é de 100 registros nas quatro primeiras tabelas e 200 movimentações.
+2. Em um banco novo, execute [`01-criar-banco.sql`](sql/01-criar-banco.sql), [`03-inserir-localidades.sql`](sql/03-inserir-localidades.sql) e [`04-inserir-dados-demonstracao.sql`](sql/04-inserir-dados-demonstracao.sql), nessa ordem. O esquema usa o padrão da aula, com identificadores como `idFornecedor` e constraints como `pkCompra` e `fkCompraFornecedor`. Os scripts do esquema anterior ficam em [`sql/legado`](sql/legado) para consulta histórica.
 3. Crie um usuário local para a aplicação e dê acesso ao schema.
 
    ```sql
@@ -128,23 +128,28 @@ Para executar a versão compilada, use `npm start` depois de `npm run build`. Ao
    GRANT SELECT, INSERT, UPDATE, DELETE ON gerenciador_ru.* TO 'ru_app'@'127.0.0.1';
    ```
 
-4. Copie `.env.example` para `.env` e coloque a senha gerada em `DB_PASSWORD`. Mantenha o `.env` local.
+4. Copie `.env.example` para `.env`, configure `DB_NAME` para o banco com o novo esquema e coloque a senha gerada em `DB_PASSWORD`. Mantenha o `.env` local.
 5. Inicie o servidor Node. O terminal deve mostrar `Conectado ao MySQL.`.
 
 | Tipo de SQL | Onde aparece |
 | --- | --- |
 | DDL | [`01-criar-banco.sql`](sql/01-criar-banco.sql) cria o schema, as tabelas, as chaves e as restrições. |
-| DML | [`02-dados-demonstracao.sql`](sql/02-dados-demonstracao.sql) insere os exemplos. A aplicação usa `INSERT`, `UPDATE` e `DELETE` para alterar dados pela interface. |
-| DQL | [`03-consultas.sql`](sql/03-consultas.sql) traz consultas `SELECT` para conferir fornecedores, saldos, movimentações e compras no Workbench. A aplicação também usa `SELECT` para montar as telas. |
+| DQL | [`02-consultas.sql`](sql/02-consultas.sql) traz consultas `SELECT` para conferir fornecedores, saldos, movimentações e compras no Workbench. A aplicação também usa `SELECT` para montar as telas. |
+| DML | [`03-inserir-localidades.sql`](sql/03-inserir-localidades.sql) cadastra as quatro UFs e os 1.668 municípios do Sudeste. [`04-inserir-dados-demonstracao.sql`](sql/04-inserir-dados-demonstracao.sql) cadastra 105 fornecedores e endereços, 100 insumos, 100 compras, 300 itens de compra e 600 movimentações. |
+
+Os fornecedores da carga são simulados. Os telefones têm DDDs compatíveis com os municípios, e os e-mails seguem o formato `nomedaempresa@gmail.com`.
 
 Os adaptadores usam estas tabelas:
 
 | Tabela | Campos utilizados |
 | --- | --- |
-| `insumo` | `id_insumo`, `nome`, `descricao`, `unidade_medida` |
-| `fornecedor` | `id_fornecedor`, `nome`, `email`, `telefone` |
-| `movimentacao_estoque` | `id_movimentacao`, `id_insumo`, `tipo`, `quantidade`, `data_movimentacao`, `observacao` |
-| `item_compra` | `id_insumo`, consultado para proteger a unidade de medida |
-| `compra` | Sua chave estrangeira para fornecedor deve restringir a exclusão |
+| `insumo` | `idInsumo`, `nome`, `descricao`, `unidadeMedida` |
+| `fornecedor` | `idFornecedor`, `nome`, `email`, `telefone`, `idEndereco` |
+| `endereco` | `idEndereco`, `idMunicipio`, `logradouro`, `numero` |
+| `municipio` | `idMunicipio`, `idUf`, `nome` |
+| `uf` | `idUf`, `sigla`, `nome` |
+| `movimentacaoEstoque` | `idMovimentacao`, `idInsumo`, `tipo`, `quantidade`, `dataMovimentacao`, `observacao` |
+| `itemCompra` | `idItemCompra`, `idCompra`, `idInsumo`, `quantidade`, `precoUnitario` |
+| `compra` | `idCompra`, `idFornecedor`, `dataCompra` |
 
 O schema usa InnoDB e chaves estrangeiras com exclusão restrita. Os tipos de movimentação são `ENTRADA` e `SAIDA`. A quantidade é decimal com três casas e a data de movimentação é gravada em UTC.

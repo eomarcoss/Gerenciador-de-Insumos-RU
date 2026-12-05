@@ -2,24 +2,8 @@ import { Router } from 'express';
 import type { Response } from 'express';
 import { ApplicationError, ValidationError } from '../shared/errors.js';
 import { lerCampoTexto, lerId } from '../shared/forms.js';
-import type { FornecedorInput, FornecedorRepository } from './fornecedor.js';
+import type { FornecedorRepository } from './fornecedor.js';
 import { FornecedorService, valoresFormulario } from './service.js';
-
-function mostrarFormulario(
-  resposta: Response,
-  id: number | null,
-  valores: FornecedorInput,
-  campos: Record<string, string> = {},
-  status = 200,
-) {
-  let titulo = 'Novo fornecedor';
-
-  if (id !== null) {
-    titulo = 'Editar fornecedor';
-  }
-
-  resposta.status(status).render('fornecedores/form', { id, valores, campos, title: titulo });
-}
 
 export function criarRotasFornecedores(repositorio: FornecedorRepository) {
   const rotas = Router();
@@ -30,8 +14,25 @@ export function criarRotasFornecedores(repositorio: FornecedorRepository) {
     excluido: 'Fornecedor excluído com sucesso.',
   };
 
+  async function mostrarFormulario(
+    resposta: Response,
+    id: number | null,
+    valores: ReturnType<typeof valoresFormulario>,
+    campos: Record<string, string> = {},
+    status = 200,
+  ) {
+    const [ufs, municipios] = await Promise.all([
+      servico.listarUfs(),
+      valores.uf ? servico.listarMunicipios(valores.uf) : [],
+    ]);
+    resposta.status(status).render('fornecedores/form', {
+      id, valores, campos, ufs, municipios, title: id === null ? 'Novo fornecedor' : 'Editar fornecedor',
+    });
+  }
+
   rotas.get('/', async (requisicao, resposta) => {
     const busca = lerCampoTexto(requisicao.query, 'q').slice(0, 120);
+    const uf = lerCampoTexto(requisicao.query, 'uf').toUpperCase();
     const codigoMensagem = lerCampoTexto(requisicao.query, 'status');
     let mensagem = '';
 
@@ -39,12 +40,21 @@ export function criarRotasFornecedores(repositorio: FornecedorRepository) {
       mensagem = mensagens[codigoMensagem] ?? '';
     }
 
-    const fornecedores = await servico.listar(busca);
-    resposta.render('fornecedores/index', { fornecedores, busca, mensagem, title: 'Fornecedores' });
+    const ufs = await servico.listarUfs();
+    const ufSelecionada = ufs.find((unidade) => unidade.sigla === uf)?.sigla ?? '';
+    const fornecedores = await servico.listar(busca, ufSelecionada);
+    resposta.render('fornecedores/index', {
+      fornecedores, busca, mensagem, ufs, ufSelecionada, title: 'Fornecedores',
+    });
   });
 
-  rotas.get('/novo', (_requisicao, resposta) => {
-    mostrarFormulario(resposta, null, { nome: '', email: '', telefone: '' });
+  rotas.get('/municipios', async (requisicao, resposta) => {
+    const uf = lerCampoTexto(requisicao.query, 'uf').toUpperCase();
+    resposta.json(/^[A-Z]{2}$/.test(uf) ? await servico.listarMunicipios(uf) : []);
+  });
+
+  rotas.get('/novo', async (_requisicao, resposta) => {
+    await mostrarFormulario(resposta, null, valoresFormulario(null));
   });
 
   rotas.post('/', async (requisicao, resposta) => {
@@ -53,7 +63,7 @@ export function criarRotasFornecedores(repositorio: FornecedorRepository) {
       resposta.redirect(303, '/fornecedores?status=criado');
     } catch (erro) {
       if (erro instanceof ValidationError) {
-        mostrarFormulario(resposta, null, valoresFormulario(requisicao.body), erro.campos, erro.status);
+        await mostrarFormulario(resposta, null, valoresFormulario(requisicao.body), erro.campos, erro.status);
         return;
       }
 
@@ -64,7 +74,8 @@ export function criarRotasFornecedores(repositorio: FornecedorRepository) {
   rotas.get('/:id/editar', async (requisicao, resposta) => {
     const id = lerId(requisicao.params.id);
     const fornecedor = await servico.buscarPorId(id);
-    mostrarFormulario(resposta, id, fornecedor);
+    const municipioId = fornecedor.municipioId?.toString() ?? '';
+    await mostrarFormulario(resposta, id, { ...fornecedor, municipioId });
   });
 
   rotas.post('/:id/editar', async (requisicao, resposta) => {
@@ -75,7 +86,7 @@ export function criarRotasFornecedores(repositorio: FornecedorRepository) {
       resposta.redirect(303, '/fornecedores?status=atualizado');
     } catch (erro) {
       if (erro instanceof ValidationError) {
-        mostrarFormulario(resposta, id, valoresFormulario(requisicao.body), erro.campos, erro.status);
+        await mostrarFormulario(resposta, id, valoresFormulario(requisicao.body), erro.campos, erro.status);
         return;
       }
 

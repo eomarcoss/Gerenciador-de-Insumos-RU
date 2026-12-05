@@ -1,9 +1,16 @@
-import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { ApplicationError } from '../shared/errors.js';
-import type { Fornecedor, FornecedorInput, FornecedorRepository } from './fornecedor.js';
+import type { Fornecedor, FornecedorInput, FornecedorRepository, Municipio, UnidadeFederativa } from './fornecedor.js';
 
 type LinhaFornecedor = RowDataPacket & Fornecedor;
-const colunasFornecedor = "id_fornecedor AS id, nome, COALESCE(email, '') AS email, COALESCE(telefone, '') AS telefone";
+const consultaFornecedores = [
+  "SELECT f.idFornecedor AS id, f.nome, COALESCE(f.email, '') AS email, f.telefone,",
+  'e.idMunicipio AS municipioId, m.nome AS municipio, u.sigla AS uf, e.logradouro, e.numero',
+  'FROM fornecedor f JOIN endereco e ON e.idEndereco = f.idEndereco',
+  'JOIN municipio m ON m.idMunicipio = e.idMunicipio JOIN uf u ON u.idUf = m.idUf',
+].join(' ');
+const consultaMunicipios = 'SELECT m.idMunicipio AS id, m.nome, u.sigla AS uf FROM municipio m'
+  + ' JOIN uf u ON u.idUf = m.idUf';
 
 export class MysqlFornecedorRepository implements FornecedorRepository {
   private readonly pool: Pool;
@@ -12,42 +19,83 @@ export class MysqlFornecedorRepository implements FornecedorRepository {
     this.pool = pool;
   }
 
-  async listar(busca: string): Promise<Fornecedor[]> {
-    const sql = 'SELECT ' + colunasFornecedor
-      + " FROM fornecedor WHERE LOCATE(?, nome) > 0 OR LOCATE(?, COALESCE(email, '')) > 0"
-      + " OR LOCATE(?, COALESCE(telefone, '')) > 0 ORDER BY id_fornecedor";
-    const [linhas] = await this.pool.execute<LinhaFornecedor[]>(sql, [busca, busca, busca]);
+  async listar(busca: string, uf: string): Promise<Fornecedor[]> {
+    const sql = consultaFornecedores
+      + " WHERE (LOCATE(?, f.nome) > 0 OR LOCATE(?, COALESCE(f.email, '')) > 0"
+      + " OR LOCATE(?, COALESCE(f.telefone, '')) > 0)"
+      + (uf ? ' AND u.sigla = ?' : '')
+      + ' ORDER BY f.idFornecedor';
+    const parametros = [busca, busca, busca];
+    if (uf) parametros.push(uf);
+
+    const [linhas] = await this.pool.execute<LinhaFornecedor[]>(sql, parametros);
     return linhas;
   }
 
-  async buscarPorId(id: number): Promise<Fornecedor | null> {
-    const sql = 'SELECT ' + colunasFornecedor + ' FROM fornecedor WHERE id_fornecedor = ?';
-    const [linhas] = await this.pool.execute<LinhaFornecedor[]>(sql, [id]);
+  async listarUfs(): Promise<UnidadeFederativa[]> {
+    const [linhas] = await this.pool.query<(RowDataPacket & UnidadeFederativa)[]>('SELECT sigla, nome FROM uf ORDER BY nome');
+    return linhas;
+  }
+
+  async listarMunicipios(uf: string): Promise<Municipio[]> {
+    const [linhas] = await this.pool.execute<(RowDataPacket & Municipio)[]>(
+      consultaMunicipios + ' WHERE u.sigla = ? ORDER BY m.nome, m.idMunicipio', [uf],
+    );
+    return linhas;
+  }
+
+  async buscarMunicipio(id: number): Promise<Municipio | null> {
+    const [linhas] = await this.pool.execute<(RowDataPacket & Municipio)[]>(
+      consultaMunicipios + ' WHERE m.idMunicipio = ?', [id],
+    );
     return linhas[0] ?? null;
   }
 
-  async criar(dados: FornecedorInput): Promise<Fornecedor> {
-    const [resultado] = await this.pool.execute<ResultSetHeader>(
-      'INSERT INTO fornecedor (nome, email, telefone) VALUES (?, ?, ?)',
-      [dados.nome, dados.email, dados.telefone],
-    );
-    return { id: resultado.insertId, ...dados };
+  async buscarPorId(id: number, conexao: Pool | PoolConnection = this.pool): Promise<Fornecedor | null> {
+    const sql = consultaFornecedores + ' WHERE f.idFornecedor = ?';
+    const [linhas] = await conexao.execute<LinhaFornecedor[]>(sql, [id]);
+    return linhas[0] ?? null;
+  }
+
+  async criar(dados: FornecedorInput): Promise<number> {
+    return this.emTransacao(async (conexao) => {
+      const [endereco] = await conexao.execute<ResultSetHeader>(
+        'INSERT INTO endereco (idMunicipio, logradouro, numero) VALUES (?, ?, ?)',
+        [dados.municipioId, dados.logradouro, dados.numero],
+      );
+      const [fornecedor] = await conexao.execute<ResultSetHeader>(
+        'INSERT INTO fornecedor (nome, email, telefone, idEndereco) VALUES (?, ?, ?, ?)',
+        [dados.nome, dados.email, dados.telefone, endereco.insertId],
+      );
+      return fornecedor.insertId;
+    });
   }
 
   async atualizar(id: number, dados: FornecedorInput): Promise<Fornecedor | null> {
-    await this.pool.execute(
-      'UPDATE fornecedor SET nome = ?, email = ?, telefone = ? WHERE id_fornecedor = ?',
-      [dados.nome, dados.email, dados.telefone, id],
-    );
-    return this.buscarPorId(id);
+    return this.emTransacao(async (conexao) => {
+      await conexao.execute(
+        'UPDATE fornecedor f JOIN endereco e ON e.idEndereco = f.idEndereco'
+        + ' SET f.nome = ?, f.email = ?, f.telefone = ?, e.idMunicipio = ?, e.logradouro = ?, e.numero = ?'
+        + ' WHERE f.idFornecedor = ?',
+        [dados.nome, dados.email, dados.telefone, dados.municipioId, dados.logradouro, dados.numero, id],
+      );
+      return this.buscarPorId(id, conexao);
+    });
   }
 
   async excluir(id: number): Promise<boolean> {
     try {
-      const [resultado] = await this.pool.execute<ResultSetHeader>(
-        'DELETE FROM fornecedor WHERE id_fornecedor = ?', [id],
-      );
-      return resultado.affectedRows > 0;
+      return await this.emTransacao(async (conexao) => {
+        const [linhas] = await conexao.execute<(RowDataPacket & { idEndereco: number })[]>(
+          'SELECT idEndereco FROM fornecedor WHERE idFornecedor = ? FOR UPDATE', [id],
+        );
+        const fornecedor = linhas[0];
+        if (!fornecedor) return false;
+
+        await conexao.execute('DELETE FROM fornecedor WHERE idFornecedor = ?', [id]);
+        await conexao.execute('DELETE FROM endereco WHERE idEndereco = ?', [fornecedor.idEndereco]);
+        return true;
+      });
     } catch (erro) {
       if (
         typeof erro === 'object' && erro !== null && 'code' in erro
@@ -57,6 +105,21 @@ export class MysqlFornecedorRepository implements FornecedorRepository {
       }
 
       throw erro;
+    }
+  }
+
+  private async emTransacao<T>(operacao: (conexao: PoolConnection) => Promise<T>): Promise<T> {
+    const conexao = await this.pool.getConnection();
+    try {
+      await conexao.beginTransaction();
+      const resultado = await operacao(conexao);
+      await conexao.commit();
+      return resultado;
+    } catch (erro) {
+      await conexao.rollback();
+      throw erro;
+    } finally {
+      conexao.release();
     }
   }
 }

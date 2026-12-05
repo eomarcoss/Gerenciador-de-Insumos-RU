@@ -1,4 +1,4 @@
--- Execute uma vez em um banco recém-criado, antes de cadastrar dados pela aplicação.
+-- Execute uma vez após 09-normalizar-enderecos.sql, antes de cadastrar dados pela aplicação.
 -- Compras e contatos são fictícios. Os últimos cinco insumos e fornecedores
 -- ficam sem vínculos para testar a exclusão pela interface.
 USE gerenciador_ru;
@@ -106,13 +106,27 @@ INSERT INTO insumo (id_insumo, nome, descricao, unidade_medida) VALUES
   (99, 'Pão francês', 'Itens por unidade', 'un'),
   (100, 'Pão integral', 'Itens por unidade', 'un');
 
-INSERT INTO fornecedor (id_fornecedor, nome, email, telefone)
-SELECT id_insumo,
-       CONCAT('Fornecedor de demonstração ', LPAD(id_insumo, 3, '0')),
-       CONCAT('fornecedor', LPAD(id_insumo, 3, '0'), '@ru.example'),
-       NULL
-FROM insumo
-WHERE id_insumo BETWEEN 1 AND 100;
+INSERT INTO endereco (id_endereco, id_municipio, logradouro, numero)
+SELECT i.id_insumo, m.id_municipio, 'Rua de Demonstração', CAST(i.id_insumo AS CHAR)
+FROM insumo AS i
+JOIN (
+  SELECT 0 AS ordem, 'ES' AS sigla, 'Vitória' AS municipio
+  UNION ALL SELECT 1, 'MG', 'Belo Horizonte'
+  UNION ALL SELECT 2, 'RJ', 'Rio de Janeiro'
+  UNION ALL SELECT 3, 'SP', 'São Paulo'
+) AS capital ON capital.ordem = MOD(i.id_insumo - 1, 4)
+JOIN uf AS u ON u.sigla = capital.sigla
+JOIN municipio AS m ON m.id_uf = u.id_uf AND m.nome = capital.municipio
+WHERE i.id_insumo BETWEEN 1 AND 100;
+
+INSERT INTO fornecedor (id_fornecedor, nome, email, telefone, id_endereco)
+SELECT e.id_endereco,
+       CONCAT('Fornecedor de demonstração ', LPAD(e.id_endereco, 3, '0')),
+       CONCAT('fornecedor', LPAD(e.id_endereco, 3, '0'), '@ru.example'),
+       CONCAT('(00) 0000-', LPAD(e.id_endereco, 4, '0')),
+       e.id_endereco
+FROM endereco AS e
+WHERE e.id_endereco BETWEEN 1 AND 100;
 
 INSERT INTO compra (id_compra, id_fornecedor, data_compra)
 SELECT id_insumo,

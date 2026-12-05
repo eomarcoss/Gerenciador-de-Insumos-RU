@@ -12,7 +12,7 @@
   <%- include('../partials/form-errors') %>
   <% if (erroGeral) { %><div class="alert alert-danger" role="alert"><%= erroGeral %></div><% } %>
 
-  <% if (saldos.length === 0) { %>
+  <% if (insumos.length === 0) { %>
     <p>Cadastre um insumo antes de registrar uma movimentação.</p>
     <a class="btn btn-primary" href="/insumos/novo">Cadastrar insumo</a>
   <% } else { %>
@@ -27,11 +27,11 @@
           required aria-invalid="<%= Boolean(campos.insumoId) %>"
           aria-describedby="insumo-help">
           <option value="">Selecione um insumo</option>
-          <% for (const saldo of saldos) { %>
-            <option value="<%= saldo.insumoId %>"
-              data-saldo="<%= formatarQuantidade(saldo.quantidade) %>"
-              data-unidade="<%= saldo.unidadeMedida %>" <%= valores.insumoId === String(saldo.insumoId) ? 'selected' : '' %>>
-              <%= saldo.nomeInsumo %> · disponível <%= formatarQuantidade(saldo.quantidade) %> <%= saldo.unidadeMedida %>
+          <% for (const insumo of insumos) { %>
+            <option value="<%= insumo.id %>"
+              data-saldo="<%= formatarQuantidade(insumo.quantidadeDisponivel) %>"
+              data-unidade="<%= insumo.unidadeMedida %>" <%= valores.insumoId === String(insumo.id) ? 'selected' : '' %>>
+              <%= insumo.nome %> · disponível <%= formatarQuantidade(insumo.quantidadeDisponivel) %> <%= insumo.unidadeMedida %>
             </option>
           <% } %>
         </select>

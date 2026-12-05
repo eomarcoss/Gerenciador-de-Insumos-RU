@@ -60,12 +60,8 @@ export class EstoqueService {
     this.repositorio = repositorio;
   }
 
-  listarSaldos() {
-    return this.repositorio.listarSaldos();
-  }
-
-  listarMovimentacoes() {
-    return this.repositorio.listarMovimentacoes();
+  listarMovimentacoes(tipo?: TipoMovimentacao) {
+    return this.repositorio.listarMovimentacoes(tipo);
   }
 
   registrar(formulario: unknown) {

@@ -1,9 +1,11 @@
 <%- include('../partials/header') %>
+<% const comLocalidades = typeof ufs !== 'undefined'; %>
+<% const filtrosAtivos = busca || (comLocalidades && ufSelecionada); %>
 
 <section class="page-heading">
   <div>
     <h1>Fornecedores</h1>
-    <p>Organize os contatos dos fornecedores do Restaurante Universitário.</p>
+    <p>Consulte os contatos e a localização dos fornecedores do RU.</p>
   </div>
   <a class="btn btn-primary" href="/fornecedores/novo"><span aria-hidden="true">＋</span> Novo fornecedor</a>
 </section>
@@ -27,8 +29,17 @@
       <span class="search-icon" aria-hidden="true"></span>
       <input class="form-control" type="search" id="search" name="q" value="<%= busca %>" maxlength="120" placeholder="Pesquisar por nome, e-mail ou telefone…">
     </div>
+    <% if (comLocalidades) { %>
+      <label class="visually-hidden" for="filtro-uf">Filtrar por UF</label>
+      <select class="form-select supplier-uf-filter" id="filtro-uf" name="uf">
+        <option value="">Todas as UFs</option>
+        <% for (const uf of ufs) { %>
+          <option value="<%= uf.sigla %>" <%= uf.sigla === ufSelecionada ? 'selected' : '' %>><%= uf.nome %> (<%= uf.sigla %>)</option>
+        <% } %>
+      </select>
+    <% } %>
     <button class="btn btn-outline-secondary" type="submit">Pesquisar</button>
-    <% if (busca) { %><a class="clear-link" href="/fornecedores">Limpar pesquisa</a><% } %>
+    <% if (filtrosAtivos) { %><a class="clear-link" href="/fornecedores">Limpar filtros</a><% } %>
   </form>
 
   <% if (fornecedores.length > 0) { %>
@@ -39,6 +50,7 @@
             <th scope="col">Código</th>
             <th scope="col">Fornecedor</th>
             <th scope="col">Telefone</th>
+            <% if (comLocalidades) { %><th scope="col">Município/UF</th><% } %>
             <th scope="col" class="text-end">Ações</th>
           </tr>
         </thead>
@@ -51,6 +63,7 @@
                 <span><%= fornecedor.email || 'E-mail não informado' %></span>
               </td>
               <td><%= fornecedor.telefone || 'Não informado' %></td>
+              <% if (comLocalidades) { %><td><%= fornecedor.municipio ? fornecedor.municipio + '/' + fornecedor.uf : '—' %></td><% } %>
               <td class="text-end text-nowrap">
                 <a class="action-link" href="/fornecedores/<%= fornecedor.id %>/editar" aria-label="Editar <%= fornecedor.nome %>">Editar</a>
                 <a class="action-link action-delete" href="/fornecedores/<%= fornecedor.id %>/excluir" aria-label="Excluir <%= fornecedor.nome %>">Excluir</a>
@@ -63,8 +76,13 @@
   <% } else { %>
     <div class="empty-state">
       <h3>Nenhum fornecedor encontrado</h3>
-      <p><%= busca ? 'Tente pesquisar por outro nome ou contato.' : 'Cadastre o primeiro fornecedor para começar.' %></p>
-      <a href="<%= busca ? '/fornecedores' : '/fornecedores/novo' %>"><%= busca ? 'Ver todos os fornecedores' : 'Cadastrar fornecedor' %></a>
+      <% if (filtrosAtivos) { %>
+        <p><%= comLocalidades ? 'Ajuste a pesquisa ou a UF selecionada.' : 'Tente pesquisar por outro nome ou contato.' %></p>
+        <a href="/fornecedores">Ver todos os fornecedores</a>
+      <% } else { %>
+        <p>Cadastre o primeiro fornecedor para começar.</p>
+        <a href="/fornecedores/novo">Cadastrar fornecedor</a>
+      <% } %>
     </div>
   <% } %>
 
@@ -74,4 +92,5 @@
   </footer>
 </section>
 
+<% if (comLocalidades) { %><script defer src="/assets/fornecedores.js"></script><% } %>
 <%- include('../partials/footer') %>

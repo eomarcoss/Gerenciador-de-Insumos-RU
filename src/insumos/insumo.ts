@@ -11,9 +11,13 @@ export interface Insumo extends InsumoInput {
   id: number;
 }
 
+export interface InsumoComSaldo extends Insumo {
+  quantidadeDisponivel: number;
+}
+
 // O serviço usa este contrato sem precisar saber onde os dados são salvos.
 export interface InsumoRepository {
-  listar(busca: string): Promise<Insumo[]>;
+  listar(busca: string): Promise<InsumoComSaldo[]>;
   buscarPorId(id: number): Promise<Insumo | null>;
   criar(dados: InsumoInput): Promise<Insumo>;
   atualizar(id: number, dados: InsumoInput): Promise<Insumo | null>;

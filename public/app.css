@@ -13,25 +13,6 @@
   --line: #e3e8df;
 }
 
-.stock-catalog,
-.history-catalog {
-  margin-bottom: 24px;
-}
-
-.stock-catalog .catalog-heading,
-.history-catalog .catalog-heading {
-  padding-bottom: 22px;
-}
-
-.stock-table {
-  min-width: 580px;
-}
-
-.stock-table td {
-  padding-top: 13px;
-  padding-bottom: 13px;
-}
-
 .stock-quantity {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -41,8 +22,36 @@
   color: #a38b65 !important;
 }
 
-.history-table {
-  min-width: 920px;
+.history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 18px 26px;
+}
+
+.history-filter {
+  border: 1px solid #dce3d6;
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 13px;
+  text-decoration: none;
+}
+
+.history-filter:hover {
+  background: #f1f5eb;
+  color: var(--forest);
+}
+
+.history-filter[aria-current='page'] {
+  background: var(--forest);
+  border-color: var(--forest);
+  color: white;
+}
+
+.table.history-table {
+  min-width: 760px;
 }
 
 .history-note {
@@ -52,19 +61,20 @@
 
 .movement-type {
   display: inline-block;
-  padding: 4px 9px;
+  padding: 4px 10px;
   border-radius: 5px;
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .movement-type.entrada {
-  color: #527348;
-  background: #edf4e8;
+  color: #255139;
+  background: #e5f2e8;
 }
 
 .movement-type.saida {
-  color: #9b7251;
-  background: #f8f0e7;
+  color: #863d25;
+  background: #fae9e0;
 }
 
 .balance-notice {
@@ -308,6 +318,11 @@ h2 {
 
 .search-field input {
   padding-left: 39px;
+}
+
+.supplier-uf-filter {
+  width: auto;
+  max-width: 100%;
 }
 
 .search-icon {
@@ -658,6 +673,10 @@ a:focus-visible, button:focus-visible {
 
   .catalog-heading {
     padding: 21px 18px 0;
+  }
+
+  .history-filters {
+    padding-inline: 18px;
   }
 
   .catalog-heading p {

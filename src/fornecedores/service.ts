@@ -2,15 +2,19 @@ import { ApplicationError, ValidationError } from '../shared/errors.js';
 import { lerCampoTexto } from '../shared/forms.js';
 import type { FornecedorInput, FornecedorRepository } from './fornecedor.js';
 
-export function valoresFormulario(formulario: unknown): FornecedorInput {
+export function valoresFormulario(formulario: unknown) {
   return {
     nome: lerCampoTexto(formulario, 'nome'),
     email: lerCampoTexto(formulario, 'email'),
     telefone: lerCampoTexto(formulario, 'telefone'),
+    uf: lerCampoTexto(formulario, 'uf').toUpperCase(),
+    municipioId: lerCampoTexto(formulario, 'municipioId'),
+    logradouro: lerCampoTexto(formulario, 'logradouro'),
+    numero: lerCampoTexto(formulario, 'numero'),
   };
 }
 
-function validarFornecedor(formulario: unknown): FornecedorInput {
+async function validarFornecedor(formulario: unknown, repositorio: FornecedorRepository): Promise<FornecedorInput> {
   const valores = valoresFormulario(formulario);
   const erros: Record<string, string> = {};
 
@@ -24,15 +28,38 @@ function validarFornecedor(formulario: unknown): FornecedorInput {
     erros.email = 'Informe um e-mail válido com até 254 caracteres.';
   }
 
-  if (valores.telefone.length > 30) {
-    erros.telefone = 'O telefone deve ter até 30 caracteres.';
+  if (valores.telefone.length === 0 || valores.telefone.length > 30) {
+    erros.telefone = 'Informe um telefone com até 30 caracteres.';
+  }
+
+  if (valores.logradouro.length === 0 || valores.logradouro.length > 160) {
+    erros.logradouro = 'Informe um logradouro com até 160 caracteres.';
+  }
+
+  if (valores.numero.length === 0 || valores.numero.length > 20) {
+    erros.numero = 'Informe um número com até 20 caracteres ou use s/n.';
+  }
+
+  if (!/^[A-Z]{2}$/.test(valores.uf)) {
+    erros.uf = 'Selecione uma UF válida.';
+  }
+
+  const municipioId = Number(valores.municipioId);
+  if (!/^[1-9]\d*$/.test(valores.municipioId) || !Number.isSafeInteger(municipioId)) {
+    erros.municipioId = 'Selecione um município.';
+  } else if (!erros.uf) {
+    const municipio = await repositorio.buscarMunicipio(municipioId);
+    if (municipio?.uf !== valores.uf) {
+      erros.municipioId = 'Selecione um município da UF escolhida.';
+    }
   }
 
   if (Object.keys(erros).length > 0) {
     throw new ValidationError(erros);
   }
 
-  return valores;
+  const { nome, email, telefone, logradouro, numero } = valores;
+  return { nome, email, telefone, municipioId, logradouro, numero };
 }
 
 export class FornecedorService {
@@ -42,8 +69,16 @@ export class FornecedorService {
     this.repositorio = repositorio;
   }
 
-  listar(busca: string) {
-    return this.repositorio.listar(busca);
+  listar(busca: string, uf: string) {
+    return this.repositorio.listar(busca, uf);
+  }
+
+  listarUfs() {
+    return this.repositorio.listarUfs();
+  }
+
+  listarMunicipios(uf: string) {
+    return this.repositorio.listarMunicipios(uf);
   }
 
   async buscarPorId(id: number) {
@@ -56,13 +91,13 @@ export class FornecedorService {
     return fornecedor;
   }
 
-  criar(formulario: unknown) {
-    const dados = validarFornecedor(formulario);
+  async criar(formulario: unknown) {
+    const dados = await validarFornecedor(formulario, this.repositorio);
     return this.repositorio.criar(dados);
   }
 
   async atualizar(id: number, formulario: unknown) {
-    const dados = validarFornecedor(formulario);
+    const dados = await validarFornecedor(formulario, this.repositorio);
     const fornecedor = await this.repositorio.atualizar(id, dados);
 
     if (fornecedor === null) {

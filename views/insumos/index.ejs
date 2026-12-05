@@ -3,7 +3,7 @@
 <section class="page-heading">
   <div>
     <h1>Insumos</h1>
-    <p>Gerencie os produtos utilizados no Restaurante Universitário.</p>
+    <p>Consulte o estoque atual e gerencie o cadastro de insumos do RU.</p>
   </div>
   <a class="btn btn-primary" href="/insumos/novo"><span aria-hidden="true">＋</span> Novo insumo</a>
 </section>
@@ -14,10 +14,7 @@
 
 <section class="catalog" aria-labelledby="catalog-title">
   <div class="catalog-heading">
-    <div>
-      <h2 id="catalog-title">Lista de insumos</h2>
-      <p>Consulte, edite ou exclua os insumos cadastrados.</p>
-    </div>
+    <h2 id="catalog-title">Lista de insumos</h2>
     <span class="count-label"><%= insumos.length %> <%= insumos.length === 1 ? 'insumo' : 'insumos' %></span>
   </div>
 
@@ -41,6 +38,7 @@
             <th scope="col">Código</th>
             <th scope="col">Insumo</th>
             <th scope="col">Unidade de medida</th>
+            <th scope="col" class="text-end">Quantidade disponível</th>
             <th scope="col" class="text-end">Ações</th>
           </tr>
         </thead>
@@ -55,6 +53,7 @@
                 <% } %>
               </td>
               <td><span class="unit-label"><%= insumo.unidadeMedida %></span></td>
+              <td class="text-end text-nowrap stock-quantity <%= insumo.quantidadeDisponivel === 0 ? 'zero-stock' : '' %>"><%= formatarQuantidade(insumo.quantidadeDisponivel) %></td>
               <td class="text-end text-nowrap">
                 <a class="action-link" href="/insumos/<%= insumo.id %>/editar" aria-label="Editar <%= insumo.nome %>">Editar</a>
                 <a class="action-link action-delete" href="/insumos/<%= insumo.id %>/excluir" aria-label="Excluir <%= insumo.nome %>">Excluir</a>

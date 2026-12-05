@@ -1,10 +1,11 @@
 <%- include('../partials/header') %>
+<% const comLocalidades = typeof ufs !== 'undefined'; %>
 
 <a class="back-link" href="/fornecedores">← Voltar para fornecedores</a>
 <section class="page-heading form-heading">
   <div>
     <h1><%= title %></h1>
-    <p><%= id ? 'Atualize os dados de contato do fornecedor.' : 'Informe os dados do fornecedor para adicioná-lo ao cadastro.' %></p>
+    <p><%= id ? 'Atualize o contato e o endereço do fornecedor.' : 'Informe os dados do fornecedor para adicioná-lo ao cadastro.' %></p>
   </div>
 </section>
 
@@ -41,19 +42,68 @@
       <div id="email-help" class="<%= campos.email ? 'invalid-feedback' : 'form-text' %>"><%= campos.email || 'Endereço de e-mail para contato.' %></div>
     </div>
 
-    <div>
-      <label class="form-label" for="telefone">Telefone <span class="optional-label">opcional</span></label>
+    <div class="mb-4">
+      <label class="form-label" for="telefone">Telefone *</label>
       <input class="form-control <%= campos.telefone ? 'is-invalid' : '' %>"
         type="tel"
         id="telefone"
         name="telefone"
         value="<%= valores.telefone %>"
-        maxlength="30"
+        maxlength="30" required
         placeholder="(28) 3333-0000"
         aria-invalid="<%= Boolean(campos.telefone) %>"
         aria-describedby="telefone-help">
       <div id="telefone-help" class="<%= campos.telefone ? 'invalid-feedback' : 'form-text' %>"><%= campos.telefone || 'Inclua o DDD, quando disponível.' %></div>
     </div>
+
+    <% if (comLocalidades) { %>
+      <fieldset class="border-top pt-4">
+        <legend class="float-none w-auto fs-6 fw-semibold mb-3">Endereço</legend>
+        <div class="row g-3 mb-3">
+          <div class="col-sm-5">
+            <label class="form-label" for="uf">Estado (UF) *</label>
+            <select class="form-select <%= campos.uf ? 'is-invalid' : '' %>" id="uf" name="uf"
+              autocomplete="address-level1" required aria-invalid="<%= Boolean(campos.uf) %>" aria-describedby="uf-help">
+              <option value="">Selecione um estado do Sudeste</option>
+              <% for (const uf of ufs) { %>
+                <option value="<%= uf.sigla %>" <%= uf.sigla === valores.uf ? 'selected' : '' %>><%= uf.nome %> (<%= uf.sigla %>)</option>
+              <% } %>
+            </select>
+            <div id="uf-help" class="invalid-feedback"><%= campos.uf || '' %></div>
+          </div>
+          <div class="col-sm-7">
+            <label class="form-label" for="municipioId">Município *</label>
+            <select class="form-select <%= campos.municipioId ? 'is-invalid' : '' %>" id="municipioId" name="municipioId"
+              aria-invalid="<%= Boolean(campos.municipioId) %>" aria-describedby="municipioId-help municipios-status"
+              required <%= municipios.length ? '' : 'disabled' %>>
+              <option value=""><%= municipios.length ? 'Selecione o município' : 'Selecione a UF primeiro' %></option>
+              <% for (const municipio of municipios) { %>
+                <option value="<%= municipio.id %>" <%= String(municipio.id) === valores.municipioId ? 'selected' : '' %>><%= municipio.nome %></option>
+              <% } %>
+            </select>
+            <div id="municipioId-help" class="invalid-feedback"><%= campos.municipioId || '' %></div>
+            <div id="municipios-status" class="form-text" role="status"></div>
+            <button type="button" class="btn btn-link btn-sm p-0" id="municipios-retry" hidden>Tentar novamente</button>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-sm-8">
+            <label class="form-label" for="logradouro">Logradouro *</label>
+            <input class="form-control <%= campos.logradouro ? 'is-invalid' : '' %>" id="logradouro" name="logradouro"
+              value="<%= valores.logradouro %>" maxlength="160" required placeholder="Ex.: Rua das Flores"
+              aria-invalid="<%= Boolean(campos.logradouro) %>" aria-describedby="logradouro-help">
+            <div id="logradouro-help" class="invalid-feedback"><%= campos.logradouro || '' %></div>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label" for="numero">Número *</label>
+            <input class="form-control <%= campos.numero ? 'is-invalid' : '' %>" id="numero" name="numero"
+              value="<%= valores.numero %>" maxlength="20" required placeholder="Ex.: 12A ou s/n"
+              aria-invalid="<%= Boolean(campos.numero) %>" aria-describedby="numero-help">
+            <div id="numero-help" class="invalid-feedback"><%= campos.numero || '' %></div>
+          </div>
+        </div>
+      </fieldset>
+    <% } %>
 
     <div class="form-actions">
       <a class="btn btn-light" href="/fornecedores">Cancelar</a>
@@ -62,4 +112,5 @@
   </form>
 </div>
 
+<% if (comLocalidades) { %><script defer src="/assets/fornecedores.js"></script><% } %>
 <%- include('../partials/footer') %>

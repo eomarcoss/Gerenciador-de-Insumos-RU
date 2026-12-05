@@ -19,16 +19,8 @@ export interface MovimentacaoDetalhada extends Movimentacao {
   unidadeMedida: UnidadeMedida;
 }
 
-export interface SaldoInsumo {
-  insumoId: number;
-  nomeInsumo: string;
-  unidadeMedida: UnidadeMedida;
-  quantidade: number;
-}
-
 export interface EstoqueRepository {
-  listarSaldos(): Promise<SaldoInsumo[]>;
-  listarMovimentacoes(): Promise<MovimentacaoDetalhada[]>;
+  listarMovimentacoes(tipo?: TipoMovimentacao): Promise<MovimentacaoDetalhada[]>;
 
   // Conferir o saldo e salvar a saída precisam formar uma única operação.
   registrar(dados: MovimentacaoInput): Promise<Movimentacao>;

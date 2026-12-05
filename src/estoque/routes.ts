@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import type { Response } from 'express';
+import type { InsumoRepository } from '../insumos/insumo.js';
 import { ApplicationError, ValidationError } from '../shared/errors.js';
 import { lerCampoTexto } from '../shared/forms.js';
 import type { EstoqueRepository } from './movimentacao.js';
 import { EstoqueService, valoresFormulario } from './service.js';
 
-export function criarRotasEstoque(repositorio: EstoqueRepository) {
+export function criarRotasEstoque(repositorio: EstoqueRepository, repositorioInsumos: InsumoRepository) {
   const rotas = Router();
   const servico = new EstoqueService(repositorio);
 
@@ -16,15 +17,16 @@ export function criarRotasEstoque(repositorio: EstoqueRepository) {
     erroGeral = '',
     status = 200,
   ) {
-    const saldos = await servico.listarSaldos();
+    const insumos = await repositorioInsumos.listar('');
     resposta.status(status).render('estoque/form', {
-      saldos, valores, campos, erroGeral, title: 'Registrar movimentação',
+      insumos, valores, campos, erroGeral, title: 'Registrar movimentação',
     });
   }
 
   rotas.get('/', async (requisicao, resposta) => {
-    const saldos = await servico.listarSaldos();
-    const movimentacoes = await servico.listarMovimentacoes();
+    const tipo = lerCampoTexto(requisicao.query, 'tipo');
+    const tipoSelecionado = tipo === 'ENTRADA' || tipo === 'SAIDA' ? tipo : undefined;
+    const movimentacoes = await servico.listarMovimentacoes(tipoSelecionado);
     let mensagem = '';
 
     if (lerCampoTexto(requisicao.query, 'status') === 'registrado') {
@@ -32,7 +34,7 @@ export function criarRotasEstoque(repositorio: EstoqueRepository) {
     }
 
     resposta.render('estoque/index', {
-      saldos, movimentacoes, mensagem, title: 'Movimentações de estoque',
+      movimentacoes, tipoSelecionado, mensagem, title: 'Movimentações de estoque',
     });
   });
 
