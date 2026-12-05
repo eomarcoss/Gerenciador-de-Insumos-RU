@@ -3,33 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#153f71">
   <title><%= title %> · Gerenciador RU</title>
   <link rel="stylesheet" href="/vendor/bootstrap.min.css">
   <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
+  <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
   <header class="app-header">
-    <div class="container-xl header-inner">
-      <a class="brand" href="/insumos">
-        <span class="brand-mark" aria-hidden="true">RU</span>
-        <span>
-          Gerenciador de insumos
-          <small>Restaurante Universitário</small>
-        </span>
+    <div class="brand-banner">
+      <a class="brand" href="/insumos" aria-label="Gerenciador de insumos do RU da UFES, início">
+        <img src="/assets/ru-ufes.jpg" alt="RU UFES — Restaurante Universitário" width="1080" height="608">
       </a>
-      <span class="environment">
-        <span class="status-dot"></span>
-        MySQL
-      </span>
+    </div>
+    <div class="navigation">
+      <nav class="container-xl" aria-label="Módulos do sistema">
+        <a href="/insumos"<% if (moduloAtivo === 'insumos') { %> aria-current="page"<% } %>>Insumos</a>
+        <a href="/fornecedores"<% if (moduloAtivo === 'fornecedores') { %> aria-current="page"<% } %>>Fornecedores</a>
+        <a href="/movimentacoes"<% if (moduloAtivo === 'movimentacoes') { %> aria-current="page"<% } %>>Movimentações de estoque</a>
+      </nav>
     </div>
   </header>
 
-  <div class="navigation">
-    <nav class="container-xl" aria-label="Módulos do sistema">
-      <a href="/insumos" aria-current="<%= moduloAtivo === 'insumos' ? 'page' : 'false' %>">Insumos</a>
-      <a href="/fornecedores" aria-current="<%= moduloAtivo === 'fornecedores' ? 'page' : 'false' %>">Fornecedores</a>
-      <a href="/movimentacoes" aria-current="<%= moduloAtivo === 'movimentacoes' ? 'page' : 'false' %>">Movimentações de estoque</a>
-    </nav>
-  </div>
-
-  <main class="container-xl main-content">
+  <main id="conteudo" class="container-xl main-content" tabindex="-1">
