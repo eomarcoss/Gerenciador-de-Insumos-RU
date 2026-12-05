@@ -1,88 +1,71 @@
 import type { Pool, RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import { ApplicationError } from '../shared/errors.js';
-import type { EstoqueRepository, Movimentacao, MovimentacaoDetalhada, MovimentacaoInput, TipoMovimentacao } from './movimentacao.js';
-import type { UnidadeMedida } from '../insumos/insumo.js';
+import type { EstoqueRepository, MovimentacaoDetalhada, MovimentacaoInput, TipoMovimentacao } from './movimentacao.js';
 
-interface LinhaMovimentacao extends RowDataPacket {
-  id: number;
-  insumoId: number;
-  tipo: TipoMovimentacao;
+type LinhaMovimentacao = RowDataPacket & Omit<MovimentacaoDetalhada, 'quantidade' | 'data'> & {
   quantidade: string;
-  observacao: string;
   data: Date;
-  nomeInsumo: string;
-  unidadeMedida: UnidadeMedida;
-}
+};
 
 export class MysqlEstoqueRepository implements EstoqueRepository {
-  private readonly pool: Pool;
-
-  constructor(pool: Pool) {
-    this.pool = pool;
-  }
+  constructor(private readonly pool: Pool) {}
 
   async listarMovimentacoes(tipo?: TipoMovimentacao): Promise<MovimentacaoDetalhada[]> {
     const sql = [
-      'SELECT m.idMovimentacao AS id, m.idInsumo AS insumoId, m.tipo, m.quantidade,',
-      "COALESCE(m.observacao, '') AS observacao, m.dataMovimentacao AS data,",
-      'i.nome AS nomeInsumo, i.unidadeMedida',
-      'FROM movimentacaoEstoque m JOIN insumo i ON i.idInsumo = m.idInsumo',
+      'SELECT m.idOperacao AS operacaoId, m.tipo, m.quantidade, m.dataMovimentacao AS data,',
+      "COALESCE(m.observacao, '') AS observacao, m.nomeInsumo, m.unidadeMedida",
+      'FROM vw_movimentacaoEstoque m',
       tipo ? 'WHERE m.tipo = ?' : '',
-      'ORDER BY m.dataMovimentacao DESC, m.idMovimentacao DESC',
+      'ORDER BY m.dataMovimentacao DESC, m.tipo, m.idOperacao DESC, m.idItem',
     ].join(' ');
     const [linhas] = await this.pool.execute<LinhaMovimentacao[]>(sql, tipo ? [tipo] : []);
-
-    return linhas.map((linha) => ({
-      id: linha.id,
-      insumoId: linha.insumoId,
-      tipo: linha.tipo,
-      quantidade: Number(linha.quantidade),
-      observacao: linha.observacao,
-      data: linha.data.toISOString(),
-      nomeInsumo: linha.nomeInsumo,
-      unidadeMedida: linha.unidadeMedida,
-    }));
+    return linhas.map((linha) => ({ ...linha, quantidade: Number(linha.quantidade), data: linha.data.toISOString() }));
   }
 
-  async registrar(dados: MovimentacaoInput): Promise<Movimentacao> {
+  async registrar(dados: MovimentacaoInput): Promise<void> {
     const conexao = await this.pool.getConnection();
-
     try {
       await conexao.beginTransaction();
+      const compra = dados.tipo === 'ENTRADA';
 
-      // Uma movimentação por vez pode conferir e alterar o estoque deste insumo.
-      const [insumos] = await conexao.execute<RowDataPacket[]>(
-        'SELECT idInsumo FROM insumo WHERE idInsumo = ? FOR UPDATE',
-        [dados.insumoId],
-      );
-
-      if (insumos.length === 0) {
-        throw new ApplicationError('O insumo selecionado não foi encontrado.', 404);
+      const [operacao] = compra
+        ? await conexao.execute<ResultSetHeader>(
+          'INSERT INTO compra (idFornecedor, nomeFornecedor) SELECT idFornecedor, nome FROM fornecedor WHERE idFornecedor = ?',
+          [dados.fornecedorId],
+        )
+        : await conexao.execute<ResultSetHeader>('INSERT INTO saidaEstoque (observacao) VALUES (?)', [dados.observacao || null]);
+      if (operacao.affectedRows === 0) {
+        throw new ApplicationError('O fornecedor selecionado não está mais cadastrado.', 409);
       }
 
-      const [saldos] = await conexao.execute<RowDataPacket[]>(
-        "SELECT COALESCE(SUM(CASE WHEN tipo = 'ENTRADA' THEN quantidade ELSE -quantidade END), 0) AS quantidade"
-        + ' FROM movimentacaoEstoque WHERE idInsumo = ?',
-        [dados.insumoId],
-      );
-      const saldoAtual = Math.round(Number(saldos[0]?.quantidade ?? 0) * 1000);
-      const quantidadeSolicitada = Math.round(dados.quantidade * 1000);
+      // A ordem por ID é a mesma para compras e saídas, inclusive quando há vários itens.
+      for (const { insumoId, quantidade } of dados.itens) {
+        const [[insumo]] = await conexao.execute<RowDataPacket[]>(
+          'SELECT nome, unidadeMedida FROM insumo WHERE idInsumo = ? FOR UPDATE', [insumoId],
+        );
+        if (!insumo) throw new ApplicationError('Um dos insumos selecionados não está mais cadastrado.', 409);
 
-      if (dados.tipo === 'SAIDA' && quantidadeSolicitada > saldoAtual) {
-        throw new ApplicationError('Estoque insuficiente. A saída não pode ser maior que o saldo disponível.', 409);
+        const [saldo] = await conexao.execute<ResultSetHeader>(
+          compra
+            ? 'UPDATE estoque SET quantidadeAtual = quantidadeAtual + ? WHERE idInsumo = ?'
+            : 'UPDATE estoque SET quantidadeAtual = quantidadeAtual - ? WHERE idInsumo = ? AND quantidadeAtual >= ?',
+          compra ? [quantidade, insumoId] : [quantidade, insumoId, quantidade],
+        );
+        if (saldo.affectedRows === 0) {
+          throw new ApplicationError(compra
+            ? 'O saldo de ' + insumo.nome + ' ainda não foi inicializado.'
+            : 'Estoque insuficiente para ' + insumo.nome + '.', 409);
+        }
+
+        await conexao.execute(
+          compra
+            ? 'INSERT INTO itemCompra (idCompra, idInsumo, nomeInsumo, unidadeMedida, quantidade) VALUES (?, ?, ?, ?, ?)'
+            : 'INSERT INTO itemSaidaEstoque (idSaida, idInsumo, nomeInsumo, unidadeMedida, quantidade) VALUES (?, ?, ?, ?, ?)',
+          [operacao.insertId, insumoId, insumo.nome, insumo.unidadeMedida, quantidade],
+        );
       }
-
-      const data = new Date();
-      const [resultado] = await conexao.execute<ResultSetHeader>(
-        'INSERT INTO movimentacaoEstoque (idInsumo, tipo, quantidade, dataMovimentacao, observacao)'
-        + ' VALUES (?, ?, ?, ?, ?)',
-        [dados.insumoId, dados.tipo, dados.quantidade, data, dados.observacao],
-      );
-
       await conexao.commit();
-      return { id: resultado.insertId, ...dados, data: data.toISOString() };
     } catch (erro) {
-      // Se qualquer etapa falhar, nada da movimentação é gravado.
       await conexao.rollback();
       throw erro;
     } finally {

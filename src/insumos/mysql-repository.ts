@@ -4,8 +4,7 @@ import type { Insumo, InsumoComSaldo, InsumoInput, InsumoRepository } from './in
 
 type LinhaInsumo = RowDataPacket & Insumo;
 
-// Estes nomes SQL serão alinhados com o modelo relacional do grupo.
-const colunasInsumo = "idInsumo AS id, nome, COALESCE(descricao, '') AS descricao, unidadeMedida";
+const colunasInsumo = "i.idInsumo AS id, i.nome, COALESCE(i.descricao, '') AS descricao, i.unidadeMedida";
 
 export class MysqlInsumoRepository implements InsumoRepository {
   private readonly pool: Pool;
@@ -16,10 +15,10 @@ export class MysqlInsumoRepository implements InsumoRepository {
 
   async listar(busca: string): Promise<InsumoComSaldo[]> {
     const sql = 'SELECT ' + colunasInsumo
-      + ", (SELECT COALESCE(SUM(CASE WHEN m.tipo = 'ENTRADA' THEN m.quantidade ELSE -m.quantidade END), 0)"
-      + ' FROM movimentacaoEstoque m WHERE m.idInsumo = insumo.idInsumo) AS quantidadeDisponivel'
-      + " FROM insumo WHERE LOCATE(?, nome) > 0 OR LOCATE(?, COALESCE(descricao, '')) > 0"
-      + ' ORDER BY nome ASC, idInsumo ASC';
+      + ', e.quantidadeAtual AS quantidadeDisponivel'
+      + ' FROM insumo i JOIN estoque e ON e.idInsumo = i.idInsumo'
+      + " WHERE (LOCATE(?, i.nome) > 0 OR LOCATE(?, COALESCE(i.descricao, '')) > 0)"
+      + ' ORDER BY i.nome ASC, i.idInsumo ASC';
 
     // Os valores são enviados separadamente dos comandos SQL.
     const [linhas] = await this.pool.execute<(LinhaInsumo & { quantidadeDisponivel: string })[]>(sql, [busca, busca]);
@@ -27,7 +26,7 @@ export class MysqlInsumoRepository implements InsumoRepository {
   }
 
   async buscarPorId(id: number): Promise<Insumo | null> {
-    const sql = 'SELECT ' + colunasInsumo + ' FROM insumo WHERE idInsumo = ?';
+    const sql = 'SELECT ' + colunasInsumo + ' FROM insumo i WHERE i.idInsumo = ?';
     const [linhas] = await this.pool.execute<LinhaInsumo[]>(sql, [id]);
 
     if (linhas.length === 0) {
@@ -38,10 +37,22 @@ export class MysqlInsumoRepository implements InsumoRepository {
   }
 
   async criar(dados: InsumoInput): Promise<Insumo> {
-    const sql = 'INSERT INTO insumo (nome, descricao, unidadeMedida) VALUES (?, ?, ?)';
-    const valores = [dados.nome, dados.descricao, dados.unidadeMedida];
-    const [resultado] = await this.pool.execute<ResultSetHeader>(sql, valores);
-    return { id: resultado.insertId, ...dados };
+    const conexao = await this.pool.getConnection();
+    try {
+      await conexao.beginTransaction();
+      const [resultado] = await conexao.execute<ResultSetHeader>(
+        'INSERT INTO insumo (nome, descricao, unidadeMedida) VALUES (?, ?, ?)',
+        [dados.nome, dados.descricao, dados.unidadeMedida],
+      );
+      await conexao.execute('INSERT INTO estoque (idInsumo) VALUES (?)', [resultado.insertId]);
+      await conexao.commit();
+      return { id: resultado.insertId, ...dados };
+    } catch (erro) {
+      await conexao.rollback();
+      throw erro;
+    } finally {
+      conexao.release();
+    }
   }
 
   async atualizar(id: number, dados: InsumoInput): Promise<Insumo | null> {
@@ -52,7 +63,7 @@ export class MysqlInsumoRepository implements InsumoRepository {
 
       // O mesmo bloqueio é usado pelo registro de movimentações.
       const [insumos] = await conexao.execute<LinhaInsumo[]>(
-        'SELECT ' + colunasInsumo + ' FROM insumo WHERE idInsumo = ? FOR UPDATE',
+        'SELECT ' + colunasInsumo + ' FROM insumo i WHERE i.idInsumo = ? FOR UPDATE',
         [id],
       );
       const insumo = insumos[0];
@@ -65,7 +76,7 @@ export class MysqlInsumoRepository implements InsumoRepository {
       if (insumo.unidadeMedida !== dados.unidadeMedida) {
         const [vinculos] = await conexao.execute<RowDataPacket[]>(
           'SELECT idInsumo FROM itemCompra WHERE idInsumo = ?'
-          + ' UNION ALL SELECT idInsumo FROM movimentacaoEstoque WHERE idInsumo = ? LIMIT 1',
+          + ' UNION ALL SELECT idInsumo FROM itemSaidaEstoque WHERE idInsumo = ? LIMIT 1',
           [id, id],
         );
 
@@ -89,20 +100,9 @@ export class MysqlInsumoRepository implements InsumoRepository {
   }
 
   async excluir(id: number): Promise<boolean> {
-    try {
-      const [resultado] = await this.pool.execute<ResultSetHeader>(
-        'DELETE FROM insumo WHERE idInsumo = ?', [id],
-      );
-      return resultado.affectedRows > 0;
-    } catch (erro) {
-      if (
-        typeof erro === 'object' && erro !== null && 'code' in erro
-        && (erro.code === 'ER_ROW_IS_REFERENCED' || erro.code === 'ER_ROW_IS_REFERENCED_2')
-      ) {
-        throw new ApplicationError('Este insumo possui registros vinculados e não pode ser excluído.', 409);
-      }
-
-      throw erro;
-    }
+    const [resultado] = await this.pool.execute<ResultSetHeader>(
+      'DELETE FROM insumo WHERE idInsumo = ?', [id],
+    );
+    return resultado.affectedRows > 0;
   }
 }

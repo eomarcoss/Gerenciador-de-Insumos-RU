@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { Response } from 'express';
-import { ApplicationError, ValidationError } from '../shared/errors.js';
+import { ValidationError } from '../shared/errors.js';
 import { lerCampoTexto, lerId } from '../shared/forms.js';
 import type { FornecedorRepository } from './fornecedor.js';
 import { FornecedorService, valoresFormulario } from './service.js';
@@ -97,24 +97,14 @@ export function criarRotasFornecedores(repositorio: FornecedorRepository) {
   rotas.get('/:id/excluir', async (requisicao, resposta) => {
     const id = lerId(requisicao.params.id);
     const fornecedor = await servico.buscarPorId(id);
-    resposta.render('fornecedores/delete', { fornecedor, erro: null, title: 'Excluir fornecedor' });
+    resposta.render('fornecedores/delete', { fornecedor, title: 'Excluir fornecedor' });
   });
 
   rotas.post('/:id/excluir', async (requisicao, resposta) => {
     const id = lerId(requisicao.params.id);
 
-    try {
-      await servico.excluir(id);
-      resposta.redirect(303, '/fornecedores?status=excluido');
-    } catch (erro) {
-      if (erro instanceof ApplicationError && erro.status === 409) {
-        const fornecedor = await servico.buscarPorId(id);
-        resposta.status(409).render('fornecedores/delete', { fornecedor, erro: erro.message, title: 'Excluir fornecedor' });
-        return;
-      }
-
-      throw erro;
-    }
+    await servico.excluir(id);
+    resposta.redirect(303, '/fornecedores?status=excluido');
   });
 
   return rotas;

@@ -2,26 +2,26 @@ import type { UnidadeMedida } from '../insumos/insumo.js';
 
 export type TipoMovimentacao = 'ENTRADA' | 'SAIDA';
 
-export interface MovimentacaoInput {
+export interface ItemMovimentacao {
   insumoId: number;
+  quantidade: string;
+}
+
+export type MovimentacaoInput = { itens: ItemMovimentacao[] } & (
+  { tipo: 'ENTRADA'; fornecedorId: number } | { tipo: 'SAIDA'; observacao: string }
+);
+
+export interface MovimentacaoDetalhada {
+  operacaoId: number;
   tipo: TipoMovimentacao;
   quantidade: number;
-  observacao: string;
-}
-
-export interface Movimentacao extends MovimentacaoInput {
-  id: number;
   data: string;
-}
-
-export interface MovimentacaoDetalhada extends Movimentacao {
+  observacao: string;
   nomeInsumo: string;
   unidadeMedida: UnidadeMedida;
 }
 
 export interface EstoqueRepository {
   listarMovimentacoes(tipo?: TipoMovimentacao): Promise<MovimentacaoDetalhada[]>;
-
-  // Conferir o saldo e salvar a saída precisam formar uma única operação.
-  registrar(dados: MovimentacaoInput): Promise<Movimentacao>;
+  registrar(dados: MovimentacaoInput): Promise<void>;
 }

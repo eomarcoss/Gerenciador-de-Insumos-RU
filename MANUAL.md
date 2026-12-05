@@ -4,7 +4,7 @@ Este manual é para quem vai ler, testar ou apresentar o projeto pela primeira v
 
 ## 1. O que o sistema faz
 
-O Restaurante Universitário pode **cadastrar insumos**, **manter os dados dos fornecedores** e **registrar entradas e saídas de estoque**. A aba Insumos mostra o saldo de cada item. A aba Movimentações de estoque mostra o histórico em ordem decrescente de data e hora, com filtros por tipo. Compras e itens de compra existem no banco para representar de quem se comprou e o que foi comprado. A interface registra um recebimento diretamente como uma entrada de estoque.
+O Restaurante Universitário pode **cadastrar insumos**, **manter os dados dos fornecedores** e **registrar compras e saídas de estoque**. A aba Insumos mostra o saldo de cada item. A aba Movimentações de estoque mostra o histórico em ordem decrescente de data e hora, com filtros por tipo. Os botões **Registrar compra** e **Registrar saída** aceitam vários insumos na mesma operação.
 
 | Tecnologia | Papel no projeto |
 | --- | --- |
@@ -19,7 +19,7 @@ O Restaurante Universitário pode **cadastrar insumos**, **manter os dados dos f
 ## 2. Como rodar e conferir
 
 1. Abra a pasta do projeto no VS Code. Rode `npm install` na primeira vez.
-2. Prepare o schema, o usuário e o arquivo `.env` conforme a seção **Executar com MySQL** do [README](README.md#executar-com-mysql). O arquivo `.env` registra o host, a porta, o usuário, a senha e o nome do banco. Use a senha do usuário da aplicação e mantenha o arquivo fora do Git.
+2. Prepare o schema, o usuário e o arquivo `.env` conforme o [README](README.md#2-crie-o-banco-no-mysql). O arquivo `.env` registra o host, a porta, o usuário, a senha e o nome do banco. Use a senha do usuário da aplicação e mantenha o arquivo fora do Git.
 3. Rode `npm run dev` e abra [http://localhost:3000](http://localhost:3000). Se o PowerShell bloquear `npm.ps1`, use `npm.cmd run dev`. O terminal deve exibir `Conectado ao MySQL.`.
 4. Para executar a versão compilada, rode `npm run build` e depois `npm start`. Encerre o servidor anterior com `Ctrl+C` antes de iniciar outro na mesma porta.
 
@@ -65,10 +65,12 @@ erDiagram
     endereco ||--o| fornecedor : atende
     compra ||--o{ itemCompra : possui
     insumo ||--o{ itemCompra : aparece_em
-    insumo ||--o{ movimentacaoEstoque : tem
+    insumo ||--|| estoque : tem
+    saidaEstoque ||--o{ itemSaidaEstoque : contem
+    insumo ||--o{ itemSaidaEstoque : compoe
 ```
 
-Leia a primeira linha do diagrama assim. Cada compra pertence a um fornecedor, e cada fornecedor pode ter zero ou várias compras. O mesmo padrão vale para as outras relações. A tabela `itemCompra` liga uma compra a um insumo e guarda a quantidade e o preço daquele item.
+Cada compra pertence a um fornecedor, e cada fornecedor pode ter zero ou várias compras. A tabela `itemCompra` liga uma compra a um insumo e guarda a quantidade recebida. A tabela `itemSaidaEstoque` faz o mesmo para a quantidade retirada.
 
 | Tabela | O que representa | Campos principais |
 | --- | --- | --- |
@@ -78,20 +80,23 @@ Leia a primeira linha do diagrama assim. Cada compra pertence a um fornecedor, e
 | `municipio` | Cidade associada a uma UF | `idMunicipio` (PK), `idUf` (FK), `nome` |
 | `uf` | Unidades federativas do Sudeste | `idUf` (PK), `sigla`, `nome` |
 | `compra` | Compra feita de um fornecedor em uma data | `idCompra` (PK), `idFornecedor` (FK), `dataCompra` |
-| `itemCompra` | Insumo comprado e suas condições | `idItemCompra` (PK), `idCompra` (FK), `idInsumo` (FK), `quantidade`, `precoUnitario` |
-| `movimentacaoEstoque` | Entrada ou saída de um insumo | `idMovimentacao` (PK), `idInsumo` (FK), `tipo`, `quantidade`, `dataMovimentacao`, `observacao` |
+| `itemCompra` | Insumo recebido em uma compra | `idItemCompra` (PK), `idCompra` (FK), `idInsumo` (FK), `quantidade` |
+| `saidaEstoque` | Registro da retirada | `idSaida` (PK), `dataSaida`, `observacao` |
+| `itemSaidaEstoque` | Insumo retirado em uma saída | `idItemSaida` (PK), `idSaida` (FK), `idInsumo` (FK), `quantidade` |
+| `estoque` | Saldo atual de um insumo | `idInsumo` (PK e FK), `quantidadeAtual` |
+| `vw_movimentacaoEstoque` | Histórico de entradas e saídas | `idOperacao`, `idItem`, `idInsumo`, `tipo`, `quantidade`, `dataMovimentacao`, `observacao` |
 
-O DDL usa `ON DELETE RESTRICT`. Um fornecedor com compras vinculadas fica protegido contra exclusão, assim como um insumo com itens de compra ou movimentações. O backend traduz essas recusas em mensagens de conflito (`409`). O projeto também protege a unidade de medida do insumo vinculado, porque mudar kg para litros alteraria o significado do histórico. O nome e a descrição continuam editáveis.
+Fornecedores e insumos podem ser excluídos mesmo com histórico. Nesses vínculos, `ON DELETE SET NULL` limpa a referência ao cadastro e preserva o registro da compra ou da saída com o nome e a unidade gravados. O saldo atual pertence ao cadastro e é removido com o insumo. A unidade de medida de um insumo com histórico continua protegida.
 
 No Workbench, abra **Schemas → gerenciador_ru → Tables**. Use **Select Rows** no menu de contexto para abrir os registros. Para obter o diagrama do banco instalado, use **Database → Reverse Engineer**, selecione o schema `gerenciador_ru` e mantenha **Place imported objects on a diagram** marcado. Salve o modelo como `.mwb` pelo menu **File → Save**.
 
 ## 5. Como o estoque funciona
 
-**Saldo = soma das entradas − soma das saídas.** O sistema calcula esse valor a partir do histórico. Um insumo novo aparece com saldo zero. O recebimento é representado por uma movimentação de entrada.
+O saldo fica em `estoque`. Um insumo novo começa com saldo zero. Ao registrar uma compra ou saída, a aplicação grava a operação, seus itens e a alteração dos saldos na mesma transação.
 
-No formulário de movimentações, o JavaScript atualiza o saldo exibido quando a pessoa troca o insumo selecionado. Esse valor é informativo e pode mudar até o envio. O servidor verifica o saldo atual antes de registrar a saída.
+Os formulários mostram o saldo ao lado do nome de cada insumo. Esse valor pode mudar até o envio. O servidor verifica o saldo atual antes de registrar a saída.
 
-O serviço aceita quantidade positiva com até três casas decimais e aceita tanto `1,250` quanto `1.250` como um inteiro e 250 milésimos. No MySQL, a quantidade é armazenada em `DECIMAL(12,3)`. Para comparar o saldo com a quantidade solicitada, o repositório de estoque converte os valores em inteiros em milésimos.
+O serviço aceita quantidade positiva com até três casas decimais. Os valores `1,250` e `1.250` representam a mesma quantidade. O MySQL grava os itens em `DECIMAL(12,3)` e compara a quantidade solicitada com o saldo na atualização da tabela `estoque`.
 
 ### Como duas saídas simultâneas são tratadas
 
@@ -144,9 +149,9 @@ Considere um saldo de **10 kg** e duas pessoas tentando retirar **7 kg** ao mesm
 | Arquivo | O que faz |
 | --- | --- |
 | [src/estoque/movimentacao.ts](src/estoque/movimentacao.ts) | Define entrada, saída e movimentações com data, ID e dados do insumo. Inclui o contrato do repositório. |
-| [src/estoque/routes.ts](src/estoque/routes.ts) | Mostra o histórico com filtro por tipo em `GET /movimentacoes`, abre o formulário em `GET /movimentacoes/nova` e recebe o registro em `POST /movimentacoes`. |
+| [src/estoque/routes.ts](src/estoque/routes.ts) | Mostra o histórico em `/movimentacoes` e oferece os formulários em `/movimentacoes/compra` e `/movimentacoes/saida`. |
 | [src/estoque/service.ts](src/estoque/service.ts) | Valida o ID do insumo, o tipo, a quantidade e a observação antes de solicitar o registro. |
-| [src/estoque/mysql-repository.ts](src/estoque/mysql-repository.ts) | Calcula saldo com `SUM`, consulta o histórico com `JOIN` e registra as movimentações com transação e bloqueio por insumo. |
+| [src/estoque/mysql-repository.ts](src/estoque/mysql-repository.ts) | Consulta a view do histórico e registra as operações com transação e bloqueio por insumo. |
 
 ### Telas e arquivos do navegador
 
@@ -164,19 +169,19 @@ O EJS usa `<% ... %>` para comandos como condições e laços. A marca `<%= ... 
 | [views/fornecedores/form.ejs](views/fornecedores/form.ejs) | Renderiza os campos de contato e endereço com seleção de município por UF. |
 | [views/fornecedores/delete.ejs](views/fornecedores/delete.ejs) | Mostra a confirmação e uma eventual mensagem sobre compras vinculadas. |
 | [views/estoque/index.ejs](views/estoque/index.ejs) | Exibe os filtros e o histórico com data, hora, tipo e quantidade movimentada. |
-| [views/estoque/form.ejs](views/estoque/form.ejs) | Exibe o insumo, tipo, quantidade e observação para registrar uma movimentação. |
+| [views/estoque/form.ejs](views/estoque/form.ejs) | Exibe o formulário de compra ou saída, com várias linhas de insumos e quantidades. |
 | [views/error.ejs](views/error.ejs) | Exibe erros de página ou operação e dá acesso de volta à listagem. |
 | [public/app.css](public/app.css) | Define cores, tipografia, espaçamento e comportamento das telas em diferentes larguras. |
-| [public/estoque.js](public/estoque.js) | Atualiza o texto de saldo e a unidade exibida ao escolher um insumo. Os dados vêm das opções já renderizadas no formulário. |
+| [public/estoque.js](public/estoque.js) | Adiciona e remove linhas de insumo no formulário. |
 
 ### Scripts SQL
 
 | Arquivo | O que faz |
 | --- | --- |
 | [sql/01-criar-banco.sql](sql/01-criar-banco.sql) | É o **DDL**. Define o schema, as tabelas, as chaves, as unidades, os tipos de movimentação e as restrições de quantidade. |
-| [sql/02-consultas.sql](sql/02-consultas.sql) | É o **DQL**. Usa `SELECT` para consultar fornecedores, saldos, movimentações e itens de compra no Workbench. |
-| [sql/03-inserir-localidades.sql](sql/03-inserir-localidades.sql) | Cadastra as quatro UFs e os 1.668 municípios do Sudeste. |
-| [sql/04-inserir-dados-demonstracao.sql](sql/04-inserir-dados-demonstracao.sql) | Cadastra os dados de demonstração. Cada item de compra gera uma entrada e uma saída de estoque, com quantidades e datas compatíveis. |
+| [sql/02-inserir-localidades.sql](sql/02-inserir-localidades.sql) | Cadastra as quatro UFs e os 1.668 municípios do Sudeste. |
+| [sql/03-inserir-dados-demonstracao.sql](sql/03-inserir-dados-demonstracao.sql) | Cadastra fornecedores, insumos, compras e saídas de demonstração e inicializa os saldos. |
+| [sql/insumos](sql/insumos), [sql/fornecedores](sql/fornecedores) e [sql/movimentacoes](sql/movimentacoes) | Exemplos de SQL separados por aba e por operação. |
 
 Rode `npm run build` para compilar e verificar os tipos do projeto.
 
@@ -186,7 +191,7 @@ Rode `npm run build` para compilar e verificar os tipos do projeto.
 2. **Cadastre e pesquise um insumo.** Abra o formulário, a rota, o serviço e o repositório. Identifique o `INSERT` que gravou o produto e o `SELECT` que o mostrou na listagem.
 3. **Abra o diagrama no Workbench.** Mostre como `compra` aponta para o fornecedor, como `itemCompra` liga a compra ao insumo e como o histórico aponta para o mesmo insumo.
 4. **Demonstre a regra de estoque.** Registre 10 kg de entrada, retire 3 kg e mostre os 7 kg de saldo. Tente retirar 8 kg e confira que o saldo e o histórico permanecem iguais.
-5. **Demonstre a integridade dos dados.** Tente excluir o insumo movimentado. Em seguida, cadastre um fornecedor independente e mostre que ele pode ser editado e excluído.
+5. **Demonstre a integridade dos dados.** Exclua o insumo movimentado e mostre que as entradas e saídas continuam no histórico. Cadastre um fornecedor independente e demonstre a edição e a exclusão.
 6. **Mostre onde os dados ficaram.** No Workbench, consulte o insumo criado e suas movimentações. Reinicie o servidor Node e reabra a aplicação para mostrar a persistência.
 
 ### Perguntas que o grupo pode treinar
@@ -195,8 +200,8 @@ Rode `npm run build` para compilar e verificar os tipos do projeto.
 | --- | --- |
 | Por que usar o repositório? | As rotas cuidam do HTTP, os serviços validam os dados e os repositórios concentram o acesso ao MySQL. |
 | Como a página é montada? | A rota reúne os dados e manda o EJS renderizar um template. O navegador recebe HTML. |
-| Por que existem `compra` e `itemCompra`? | O fornecedor e a data pertencem à compra. A quantidade, o preço e o insumo pertencem a cada item. Uma compra pode conter vários itens. |
-| Onde fica o saldo? | É calculado pelo histórico. A consulta soma entradas e subtrai saídas para cada insumo. |
+| Por que existem `compra` e `itemCompra`? | O fornecedor e a data pertencem à compra. O insumo e a quantidade pertencem a cada item. Uma compra pode conter vários itens. |
+| Onde fica o saldo? | Na tabela `estoque`. A compra soma a quantidade recebida e a saída subtrai a quantidade retirada. |
 | Quem impede a saída excessiva? | O backend confere o saldo na mesma transação que registra a saída. O bloqueio impede que duas solicitações usem o mesmo saldo ao mesmo tempo. |
-| Por que alguns registros não podem ser apagados? | As chaves estrangeiras preservam compras e movimentações que dependem do registro. A interface mostra uma mensagem quando o banco recusa a exclusão. |
+| O que acontece com o histórico após excluir um cadastro? | O vínculo ao cadastro fica nulo, e compras e saídas mantêm os nomes, unidades e quantidades registrados. |
 | Qual a diferença entre DDL, DML e DQL? | DDL define a estrutura com `CREATE`. DML grava alterações com `INSERT`, `UPDATE` e `DELETE`. DQL consulta os registros com `SELECT`. |

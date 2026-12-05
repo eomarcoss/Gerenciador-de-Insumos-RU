@@ -1,5 +1,4 @@
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import { ApplicationError } from '../shared/errors.js';
 import type { Fornecedor, FornecedorInput, FornecedorRepository, Municipio, UnidadeFederativa } from './fornecedor.js';
 
 type LinhaFornecedor = RowDataPacket & Fornecedor;
@@ -84,28 +83,17 @@ export class MysqlFornecedorRepository implements FornecedorRepository {
   }
 
   async excluir(id: number): Promise<boolean> {
-    try {
-      return await this.emTransacao(async (conexao) => {
-        const [linhas] = await conexao.execute<(RowDataPacket & { idEndereco: number })[]>(
-          'SELECT idEndereco FROM fornecedor WHERE idFornecedor = ? FOR UPDATE', [id],
-        );
-        const fornecedor = linhas[0];
-        if (!fornecedor) return false;
+    return this.emTransacao(async (conexao) => {
+      const [linhas] = await conexao.execute<(RowDataPacket & { idEndereco: number })[]>(
+        'SELECT idEndereco FROM fornecedor WHERE idFornecedor = ? FOR UPDATE', [id],
+      );
+      const fornecedor = linhas[0];
+      if (!fornecedor) return false;
 
-        await conexao.execute('DELETE FROM fornecedor WHERE idFornecedor = ?', [id]);
-        await conexao.execute('DELETE FROM endereco WHERE idEndereco = ?', [fornecedor.idEndereco]);
-        return true;
-      });
-    } catch (erro) {
-      if (
-        typeof erro === 'object' && erro !== null && 'code' in erro
-        && (erro.code === 'ER_ROW_IS_REFERENCED' || erro.code === 'ER_ROW_IS_REFERENCED_2')
-      ) {
-        throw new ApplicationError('Este fornecedor possui compras vinculadas e não pode ser excluído.', 409);
-      }
-
-      throw erro;
-    }
+      await conexao.execute('DELETE FROM fornecedor WHERE idFornecedor = ?', [id]);
+      await conexao.execute('DELETE FROM endereco WHERE idEndereco = ?', [fornecedor.idEndereco]);
+      return true;
+    });
   }
 
   private async emTransacao<T>(operacao: (conexao: PoolConnection) => Promise<T>): Promise<T> {

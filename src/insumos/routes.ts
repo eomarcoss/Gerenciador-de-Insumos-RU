@@ -97,24 +97,14 @@ export function criarRotasInsumos(repositorio: InsumoRepository) {
   rotas.get('/:id/excluir', async (requisicao, resposta) => {
     const id = lerId(requisicao.params.id);
     const insumo = await servico.buscarPorId(id);
-    resposta.render('insumos/delete', { insumo, erro: null, title: 'Excluir insumo' });
+    resposta.render('insumos/delete', { insumo, title: 'Excluir insumo' });
   });
 
   rotas.post('/:id/excluir', async (requisicao, resposta) => {
     const id = lerId(requisicao.params.id);
 
-    try {
-      await servico.excluir(id);
-      resposta.redirect(303, '/insumos?status=excluido');
-    } catch (erro) {
-      if (erro instanceof ApplicationError && erro.status === 409) {
-        const insumo = await servico.buscarPorId(id);
-        resposta.status(409).render('insumos/delete', { insumo, erro: erro.message, title: 'Excluir insumo' });
-        return;
-      }
-
-      throw erro;
-    }
+    await servico.excluir(id);
+    resposta.redirect(303, '/insumos?status=excluido');
   });
 
   return rotas;

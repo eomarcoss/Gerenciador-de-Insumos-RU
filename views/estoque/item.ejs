@@ -1,0 +1,23 @@
+<div class="row gx-2 gy-2 align-items-end mb-3" data-item>
+  <label class="col-sm form-label mb-0" for="insumoId<%= indice %>">
+    Insumo *
+    <select class="form-select <%= campos['insumoId' + indice] ? 'is-invalid' : '' %>"
+      id="insumoId<%= indice %>" name="insumoId" required>
+      <option value="">Selecione um insumo</option>
+      <% for (const insumo of insumos) { %>
+        <option value="<%= insumo.id %>" <%= item.insumoId === String(insumo.id) ? 'selected' : '' %>>
+          <%= insumo.nome %> · <%= formatarQuantidade(insumo.quantidadeDisponivel) %> <%= insumo.unidadeMedida %> em estoque
+        </option>
+      <% } %>
+    </select>
+  </label>
+  <label class="col-sm-3 form-label mb-0" for="quantidade<%= indice %>">
+    Quantidade *
+    <input class="form-control <%= campos['quantidade' + indice] ? 'is-invalid' : '' %>"
+      id="quantidade<%= indice %>" name="quantidade" value="<%= item.quantidade %>"
+      inputmode="decimal" maxlength="13" placeholder="Ex.: 10,5" required>
+  </label>
+  <div class="col-sm-auto">
+    <button class="btn btn-outline-secondary" type="button" data-remover>Remover</button>
+  </div>
+</div>

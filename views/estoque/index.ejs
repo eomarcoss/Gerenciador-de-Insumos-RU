@@ -5,7 +5,10 @@
     <h1>Movimentações de estoque</h1>
     <p>Consulte as entradas e saídas registradas no estoque do RU.</p>
   </div>
-  <a class="btn btn-primary" href="/movimentacoes/nova"><span aria-hidden="true">＋</span> Registrar movimentação</a>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-primary" href="/movimentacoes/compra">Registrar compra</a>
+    <a class="btn btn-outline-secondary" href="/movimentacoes/saida">Registrar saída</a>
+  </div>
 </section>
 
 <% if (mensagem) { %><div class="alert alert-success" role="status"><%= mensagem %></div><% } %>
@@ -37,6 +40,7 @@
             <th scope="col" aria-sort="descending">Data e hora</th>
             <th scope="col">Insumo</th>
             <th scope="col">Tipo</th>
+            <th scope="col">Registro</th>
             <th scope="col" class="text-end">Quantidade movimentada</th>
             <th scope="col">Observação</th>
           </tr>
@@ -48,6 +52,7 @@
               <td class="text-nowrap"><time datetime="<%= movimentacao.data %>"><%= formatarData(movimentacao.data) %></time></td>
               <td class="item-details"><strong><%= movimentacao.nomeInsumo %></strong></td>
               <td><span class="movement-type <%= entrada ? 'entrada' : 'saida' %>"><%= entrada ? 'Entrada' : 'Saída' %></span></td>
+              <td class="text-nowrap"><%= entrada ? 'Compra' : 'Saída' %> #<%= movimentacao.operacaoId %></td>
               <td class="text-end text-nowrap stock-quantity"><%= entrada ? '+' : '−' %><%= formatarQuantidade(movimentacao.quantidade) %> <%= movimentacao.unidadeMedida %></td>
               <td class="history-note"><%= movimentacao.observacao || '—' %></td>
             </tr>

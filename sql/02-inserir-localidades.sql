@@ -1,5 +1,4 @@
--- Execute uma vez após 01-criar-banco.sql.
--- O recorte do projeto contém as quatro UFs e os 1.668 municípios do Sudeste.
+-- 4 UFs e os 1.668 municípios do Sudeste.
 USE gerenciador_ru;
 SET NAMES utf8mb4;
 START TRANSACTION;
