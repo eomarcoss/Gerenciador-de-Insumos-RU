@@ -1,6 +1,6 @@
 USE gerenciador_ru;
 
-SET @idFornecedor = 1;
+SET @idFornecedor = 2;
 SET @idMunicipio = 1;
 SET @nome = 'Fornecedor de teste';
 SET @email = 'fornecedor@example.com';

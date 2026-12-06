@@ -1,10 +1,18 @@
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import { ApplicationError } from '../shared/errors.js';
+import { ApplicationError, ValidationError } from '../shared/errors.js';
 import type { Insumo, InsumoComSaldo, InsumoInput, InsumoRepository } from './insumo.js';
 
 type LinhaInsumo = RowDataPacket & Insumo;
 
 const colunasInsumo = "i.idInsumo AS id, i.nome, COALESCE(i.descricao, '') AS descricao, i.unidadeMedida";
+
+function relancarErroAoSalvar(erro: unknown): never {
+  if (erro instanceof Error && 'code' in erro && erro.code === 'ER_DUP_ENTRY') {
+    throw new ValidationError({ nome: 'Já existe um insumo com esse nome e essa unidade de medida.' });
+  }
+
+  throw erro;
+}
 
 export class MysqlInsumoRepository implements InsumoRepository {
   private readonly pool: Pool;
@@ -49,7 +57,7 @@ export class MysqlInsumoRepository implements InsumoRepository {
       return { id: resultado.insertId, ...dados };
     } catch (erro) {
       await conexao.rollback();
-      throw erro;
+      relancarErroAoSalvar(erro);
     } finally {
       conexao.release();
     }
@@ -93,7 +101,7 @@ export class MysqlInsumoRepository implements InsumoRepository {
       return { id, ...dados };
     } catch (erro) {
       await conexao.rollback();
-      throw erro;
+      relancarErroAoSalvar(erro);
     } finally {
       conexao.release();
     }

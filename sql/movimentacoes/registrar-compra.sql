@@ -1,7 +1,7 @@
 USE gerenciador_ru;
 
 -- Exemplo com dois itens. O backend repete as operações para todos os itens do formulário.
-SET @idFornecedor = 1;
+SET @idFornecedor = 2;
 SET @idInsumo1 = 1;
 SET @idInsumo2 = 7;
 SET @quantidade1 = 1.500;

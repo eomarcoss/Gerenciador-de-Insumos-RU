@@ -69,7 +69,9 @@ CREATE TABLE insumo (
   descricao VARCHAR(500),
   unidadeMedida ENUM('kg', 'g', 'L', 'mL', 'un') NOT NULL,
   CONSTRAINT pkInsumo
-    PRIMARY KEY (idInsumo)
+    PRIMARY KEY (idInsumo),
+  CONSTRAINT ukInsumoNomeUnidade
+    UNIQUE (nome, unidadeMedida)
 );
 
 CREATE TABLE estoque (
